@@ -1,0 +1,122 @@
+name: CI
+
+# Minimum mechanical gate for QATES. Three jobs — vet, test, build —
+# on Linux/macOS/Windows so a Windows-only breakage (path separators,
+# line endings, exec bits) is caught before the demo, not during it.
+#
+# We deliberately keep this small. The README sync test lives under
+# `go test ./...` so it runs here automatically — if the README drifts
+# from model.AllSkills() this job turns red.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+# Cancel in-flight runs on the same ref when a new commit lands. Keeps
+# the queue short and PR feedback fast.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  vet:
+    name: go vet
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.1'
+          cache: true
+      - run: go vet ./...
+
+  # gofmt exits 0 even when it finds unformatted files, so test its
+  # output instead of its exit code. On failure the offending files are
+  # echoed so the fix is one `gofmt -w` away.
+  fmt:
+    name: gofmt
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.1'
+          cache: true
+      - run: |
+          out="$(gofmt -l .)"
+          if [ -n "$out" ]; then
+            echo "These files are not gofmt-formatted:"
+            echo "$out"
+            exit 1
+          fi
+
+  test:
+    name: go test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.1'
+          cache: true
+      - run: go test ./...
+
+  # internal/assets/ is a manual mirror of the top-level skills/ and
+  # workflows/ directories (synced via `make sync-assets`). This job
+  # re-runs the sync and fails if it produces a diff — i.e. someone
+  # edited the source trees without refreshing the embedded mirror.
+  # ubuntu-latest only: the target just needs rsync + cp + git, no Go.
+  assets-sync:
+    name: assets in sync
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: make sync-assets
+      - run: git diff --exit-code
+
+  # claude-plugin/qates/ is the committed Claude Code plugin export,
+  # listed by .claude-plugin/marketplace.json so the repo doubles as a
+  # plugin marketplace. This job re-runs the export and fails if it
+  # produces a diff — i.e. someone changed the embedded assets (or the
+  # exporter) without refreshing the committed plugin. The export is
+  # deterministic (fixed default version, no timestamps), so a clean
+  # tree always re-exports clean. `git add -N` registers any newly
+  # created files so `git diff` sees them too.
+  plugin-sync:
+    name: plugin export in sync
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.1'
+          cache: true
+      # Re-export with the version already committed in plugin.json so
+      # the gate is version-agnostic: without this, the exporter would
+      # stamp its default "0.0.0-dev" and the diff would go permanently
+      # red the moment a real release version is committed.
+      - run: |
+          version="$(jq -r .version claude-plugin/qates/.claude-plugin/plugin.json)"
+          go run ./cmd/qates export plugin --out claude-plugin/qates --plugin-version "$version"
+      - run: git add -N claude-plugin && git diff --exit-code
+
+  build:
+    name: go build (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.1'
+          cache: true
+      - run: go build ./...

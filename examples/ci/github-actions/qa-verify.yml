@@ -1,0 +1,92 @@
+# QATES — Verify generated test output in CI
+#
+# This workflow runs `qates verify` against any generated test files on every
+# PR, catching syntax errors, type mismatches, lint violations, and (optionally)
+# Playwright discovery failures before they reach a human reviewer.
+#
+# PREREQUISITES
+#   - Your repo has `qates` available. This example builds it from source with
+#     `git clone + go build`. We do NOT use `go install <url>@latest` because
+#     the Go module path and the GitHub URL do not match (see README for the
+#     full story), which makes the one-liner install fail.
+#   - Node.js is available to run tsc/eslint/playwright against the generated
+#     files (matches what qates verify expects).
+#
+# USAGE
+#   1. Copy this file to .github/workflows/qa-verify.yml in your repo.
+#   2. Adjust the `paths` trigger and the `qates verify` arguments to match
+#      where your agents write test files (e.g. `tests/`, `e2e/`, `spec/`).
+#   3. (Optional) Replace `--level medium` with `--level full` if your repo
+#      installs `@playwright/test` as a devDependency.
+
+name: QA Verify (QATES)
+
+on:
+  pull_request:
+    paths:
+      - "tests/**"
+      - "e2e/**"
+      - "spec/**"
+      - "**/*.spec.ts"
+      - "**/*.test.ts"
+      - "**/*.spec.js"
+      - "**/*.test.js"
+  workflow_dispatch:
+
+jobs:
+  qa-verify:
+    name: qates verify
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+
+      - name: Install project dependencies
+        run: npm ci
+
+      - name: Setup Go (to install qates)
+        uses: actions/setup-go@v5
+        with:
+          # Must match QATES' go.mod (1.26.1 at time of writing). Bumping
+          # here when go.mod bumps avoids "module requires Go X.Y" build
+          # failures on the CI runner.
+          go-version: "1.26.1"
+
+      - name: Install qates (build from source)
+        # We clone + build because QATES does not publish tagged releases yet.
+        # Once v0.x tags exist, this can be replaced with:
+        #   go install github.com/FacundoPasqua/qates/cmd/qates@latest
+        run: |
+          git clone --depth 1 https://github.com/FacundoPasqua/Qates.git "$RUNNER_TEMP/qates-src"
+          (cd "$RUNNER_TEMP/qates-src" && go build -o "$RUNNER_TEMP/qates" ./cmd/qates)
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+
+      - name: Run qates verify
+        # --level medium: syntax + lint (default, fast, no Playwright boot)
+        # --level full:   adds `playwright test --list` discovery check
+        # --json:         machine-readable output (useful for downstream steps)
+        run: |
+          qates verify --level medium \
+            tests \
+            e2e \
+            spec
+
+      - name: Verify (JSON report, uploaded as artifact)
+        if: always()
+        run: |
+          qates verify --level medium --json \
+            tests e2e spec > qates-verify-report.json || true
+
+      - name: Upload verify report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qates-verify-report
+          path: qates-verify-report.json
+          retention-days: 14

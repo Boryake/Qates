@@ -1,0 +1,19 @@
+{
+  "name": "qates",
+  "version": "0.3.0",
+  "description": "5 specialized QA sub-agents (analyst, test designer, automator, reviewer, ops), an orchestrator skill that routes QA work to them, and the full QATES skill set for test planning, test design, automation, review, and release ops.",
+  "author": {
+    "name": "Facundo Pasqua"
+  },
+  "homepage": "https://github.com/FacundoPasqua/qates",
+  "repository": "https://github.com/FacundoPasqua/qates",
+  "license": "MIT",
+  "keywords": [
+    "qa",
+    "testing",
+    "test-automation",
+    "test-design",
+    "playwright",
+    "agents"
+  ]
+}

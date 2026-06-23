@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QATES Adoption Report — {{.Project}}</title>
+<style>
+  :root {
+    --ink: #1c2733;
+    --muted: #5b6b7b;
+    --line: #dde4ea;
+    --accent: #0f6c5c;
+    --accent-soft: #e3f1ee;
+    --bg: #ffffff;
+    --bg-soft: #f6f8fa;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 32px 24px;
+    background: var(--bg);
+    color: var(--ink);
+    font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+  }
+  .page { max-width: 880px; margin: 0 auto; }
+  header { border-bottom: 2px solid var(--ink); padding-bottom: 16px; margin-bottom: 24px; }
+  header h1 { margin: 0 0 4px; font-size: 22px; }
+  .meta { color: var(--muted); font-size: 13px; }
+  .meta span + span::before { content: " · "; color: var(--line); }
+  .badge {
+    display: inline-block; margin-left: 8px; padding: 2px 10px;
+    border-radius: 999px; font-size: 12px; font-weight: 600;
+    background: var(--accent-soft); color: var(--accent);
+    border: 1px solid var(--accent); vertical-align: middle;
+  }
+  .cards { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 28px; }
+  .card {
+    flex: 1 1 180px; padding: 14px 16px; border: 1px solid var(--line);
+    border-radius: 8px; background: var(--bg-soft);
+  }
+  .card .value { font-size: 26px; font-weight: 700; }
+  .card .label { font-size: 13px; color: var(--muted); margin-top: 2px; }
+  .card .note { font-size: 11px; color: var(--accent); margin-top: 4px; }
+  section { margin-bottom: 28px; }
+  section h2 { font-size: 16px; margin: 0 0 10px; border-bottom: 1px solid var(--line); padding-bottom: 6px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .empty {
+    padding: 18px; border: 1px dashed var(--line); border-radius: 8px;
+    background: var(--bg-soft); color: var(--muted);
+  }
+  .empty code { background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 1px 6px; }
+  footer { color: var(--muted); font-size: 12px; border-top: 1px solid var(--line); padding-top: 12px; }
+  @media print { body { padding: 0; } .card { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<div class="page">
+  <header>
+    <h1>QATES Adoption Report <span class="badge">{{.AdoptionLevel}}</span></h1>
+    <div class="meta">
+      <span>Project: {{.Project}}</span>
+      <span>Period: {{.Period}}</span>
+      {{if .Preset}}<span>Preset: {{.Preset}}</span>{{end}}
+    </div>
+  </header>
+
+{{if .HasUsage}}
+  <div class="cards">
+    {{range .Cards}}
+    <div class="card">
+      <div class="value">{{.Value}}</div>
+      <div class="label">{{.Label}}</div>
+      {{if .Note}}<div class="note">{{.Note}}</div>{{end}}
+    </div>
+    {{end}}
+  </div>
+
+  <section>
+    <h2>Test artifacts per week (last 4 full weeks)</h2>
+    {{.Chart}}
+  </section>
+
+  <section>
+    <h2>Per-agent activity (last 30 days)</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Agent</th>
+          <th class="num">Tasks</th>
+          <th class="num">Artifacts</th>
+          <th class="num">Mean duration</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{range .Agents}}
+        <tr>
+          <td>{{.Agent}}</td>
+          <td class="num">{{.Tasks}}</td>
+          <td class="num">{{.Artifacts}}</td>
+          <td class="num">{{.MeanDuration}}</td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </section>
+{{else}}
+  <section>
+    <h2>Usage metrics</h2>
+    <div class="empty">
+      <p><strong>No usage data recorded yet.</strong></p>
+      <p>Usage tracking is opt-in and local-only. Enable it with
+      <code>qates install --agent claude-code --usage-tracking</code> and events
+      (qa-* delegations, test artifacts, test runs — never file paths, commands,
+      or content) will accumulate in <code>~/.qates/usage.jsonl</code>.</p>
+      <p>See <code>qates track status</code> for the full list of what is and is not collected.</p>
+    </div>
+  </section>
+{{end}}
+
+  <footer>
+    All durations and counts are measured from recorded events — nothing here is
+    estimated. Data source: local usage log{{if .HasUsage}} ({{.EventsTotal}} events){{end}};
+    nothing leaves this machine.
+  </footer>
+</div>
+</body>
+</html>

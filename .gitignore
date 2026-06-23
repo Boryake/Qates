@@ -1,0 +1,42 @@
+# Binaries
+bin/
+# GoReleaser output (make release-snapshot)
+dist/
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+# Test
+*.test
+*.out
+coverage.html
+coverage.txt
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Go
+vendor/
+
+# QATES state (user-specific)
+.qates/
+
+# Claude Code scratch (worktrees, plans, local caches)
+.claude/worktrees/
+# Per-user tool permissions — must not be shared; each dev's allowlist
+# depends on their MCP servers and local workflow. Previously tracked
+# by accident (one dev's `Bash(go test *)` grant leaked into the repo).
+.claude/settings.local.json
+
+# Environment
+.env
+.env.local

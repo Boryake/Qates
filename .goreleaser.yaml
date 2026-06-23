@@ -1,0 +1,126 @@
+# GoReleaser configuration for QATES.
+#
+# Release flow: push a tag matching v* and .github/workflows/release.yml
+# runs `goreleaser release --clean`. Local smoke tests:
+#
+#   make release-check      # validate this file
+#   make release-snapshot   # full local build, no publishing
+#
+# The version stamping targets the exact symbols read by
+# internal/version/version.go — keep them in sync if that package moves.
+version: 2
+
+project_name: qates
+
+before:
+  hooks:
+    - go mod tidy
+
+builds:
+  - id: qates
+    main: ./cmd/qates
+    binary: qates
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - darwin
+      - linux
+      - windows
+    goarch:
+      - amd64
+      - arm64
+    ignore:
+      # windows/arm64 is not a supported target yet — CI only gates
+      # windows/amd64 and there is no demand for it.
+      - goos: windows
+        goarch: arm64
+    ldflags:
+      - -s -w
+      - -X github.com/FacundoPasqua/qates/internal/version.Version=v{{ .Version }}
+      - -X github.com/FacundoPasqua/qates/internal/version.Commit={{ .ShortCommit }}
+
+archives:
+  - id: default
+    formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    name_template: >-
+      {{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}
+    files:
+      - README.md
+      - LICENSE
+
+checksum:
+  name_template: checksums.txt
+
+snapshot:
+  version_template: "{{ incpatch .Version }}-next"
+
+changelog:
+  sort: asc
+  use: git
+  groups:
+    - title: Features
+      regexp: '^.*?feat(\([[:word:]]+\))??!?:.+$'
+      order: 0
+    - title: Bug fixes
+      regexp: '^.*?fix(\([[:word:]]+\))??!?:.+$'
+      order: 1
+    - title: Documentation
+      regexp: '^.*?docs(\([[:word:]]+\))??!?:.+$'
+      order: 2
+    - title: Refactors
+      regexp: '^.*?refactor(\([[:word:]]+\))??!?:.+$'
+      order: 3
+    - title: Performance
+      regexp: '^.*?perf(\([[:word:]]+\))??!?:.+$'
+      order: 4
+    - title: Other
+      order: 999
+  filters:
+    exclude:
+      - "^chore"
+      - "^test"
+      - "^style"
+      - "^ci"
+
+# Homebrew tap publishing. goreleaser v2 deprecated the `brews` (formula)
+# section in favour of `homebrew_casks` — casks are now the supported way
+# to ship pre-built binaries, and `goreleaser check` fails on the old key.
+# End-user UX is unchanged: `brew install FacundoPasqua/tap/qates`.
+homebrew_casks:
+  - name: qates
+    repository:
+      owner: FacundoPasqua
+      name: homebrew-tap
+      branch: main
+      # Must be a PAT with repo scope on FacundoPasqua/homebrew-tap —
+      # the default GITHUB_TOKEN cannot push to a different repository.
+      token: "{{ .Env.HOMEBREW_TAP_TOKEN }}"
+    directory: Casks
+    homepage: https://github.com/FacundoPasqua/qates
+    description: "One command. Any agent. QA agentic configured and ready."
+    license: MIT
+    # If the tap token is absent (e.g. the HOMEBREW_TAP_TOKEN secret is
+    # not configured), generate the cask into dist/ but skip pushing it —
+    # the release itself must not fail because of the tap.
+    skip_upload: '{{ if envOrDefault "HOMEBREW_TAP_TOKEN" "" }}false{{ else }}true{{ end }}'
+    binaries:
+      - qates
+    # The binaries are not notarized/signed; strip the quarantine bit so
+    # Gatekeeper does not block first run (goreleaser's documented
+    # pattern for unsigned CLI casks).
+    hooks:
+      post:
+        install: |
+          if system_command("/usr/bin/xattr", args: ["-h"]).exit_status == 0
+            system_command "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "#{staged_path}/qates"]
+          end
+
+# The GitHub repo is named "Qates" (capital Q) even though the Go module
+# path is lowercase — match the remote exactly.
+release:
+  github:
+    owner: FacundoPasqua
+    name: Qates

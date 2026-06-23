@@ -1,0 +1,80 @@
+name: Release
+
+# Tag-driven releases. Pushing a tag like v0.3.0 re-runs the quality
+# gates (a release must never ship from a red tree) and then hands the
+# build to GoReleaser: cross-platform archives, checksums, changelog,
+# GitHub Release, and a Homebrew tap update.
+#
+# Required repository secret:
+#   HOMEBREW_TAP_TOKEN — a PAT with `repo` scope on
+#   FacundoPasqua/homebrew-tap. The default GITHUB_TOKEN cannot push to
+#   a different repository. If the secret is absent the cask is still
+#   generated into dist/ but the tap push is skipped (see skip_upload
+#   in .goreleaser.yaml) — the release itself does not fail.
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  # ----- Quality gates: same checks CI runs on main, re-run on the tag.
+  vet:
+    name: go vet
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.1'
+          cache: true
+      - run: go vet ./...
+
+  test:
+    name: go test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.1'
+          cache: true
+      - run: go test ./...
+
+  # internal/assets/ is a manual mirror of the top-level skills/ and
+  # workflows/ directories — never release a binary whose embedded
+  # assets drifted from the source trees.
+  assets-sync:
+    name: assets in sync
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: make sync-assets
+      - run: git diff --exit-code
+
+  # ----- Release: only runs once every gate above is green.
+  goreleaser:
+    name: goreleaser
+    needs: [vet, test, assets-sync]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # create the GitHub Release and upload assets
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # full history: goreleaser builds the changelog from tags
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.1'
+          cache: true
+      - uses: goreleaser/goreleaser-action@v6
+        with:
+          distribution: goreleaser
+          version: '~> v2'
+          args: release --clean
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # PAT with repo scope on FacundoPasqua/homebrew-tap (see header).
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}

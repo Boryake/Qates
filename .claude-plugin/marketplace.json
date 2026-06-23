@@ -1,0 +1,19 @@
+{
+  "name": "qates",
+  "owner": {
+    "name": "Facundo Pasqua",
+    "email": "facundopasqua@gmail.com"
+  },
+  "metadata": {
+    "description": "QATES — QA Agentic Testing Ecosystem plugins for Claude Code"
+  },
+  "plugins": [
+    {
+      "name": "qates",
+      "source": "./claude-plugin/qates",
+      "description": "5 specialized QA sub-agents (analyst, test designer, automator, reviewer, ops), an orchestrator skill that routes QA work to them, and the full QATES skill set for test planning, test design, automation, review, and release ops.",
+      "category": "testing",
+      "keywords": ["qa", "testing", "test-automation", "test-design", "playwright", "agents"]
+    }
+  ]
+}
